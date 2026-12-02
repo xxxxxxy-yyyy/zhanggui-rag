@@ -1,0 +1,74 @@
+# 掌柜智库本地依赖服务：Milvus 单机版（etcd + MinIO + Milvus）+ MongoDB
+# 启动：docker compose up -d      停止：docker compose stop      查看：docker compose ps
+# 数据保存在 Docker 命名卷中，docker compose down 不会删除数据（加 -v 才会删）
+name: zhanggui
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.18
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    volumes:
+      - etcd_data:/etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
+  minio:
+    # MinIO 官方已不在 Docker Hub / quay.io 公开发布镜像，这里用 Bitnami 打包的官方 MinIO 程序
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: minioadmin       # 与 .env 中 MINIO_ACCESS_KEY 一致
+      MINIO_ROOT_PASSWORD: minioadmin   # 与 .env 中 MINIO_SECRET_KEY 一致
+      MINIO_DEFAULT_BUCKETS: a-bucket   # Milvus 默认使用的桶
+    ports:
+      - "9000:9000"   # S3 接口（项目代码 + Milvus 共用）
+      - "9001:9001"   # Web 控制台 http://localhost:9001
+    volumes:
+      - minio_data:/bitnami/minio/data
+    restart: unless-stopped
+
+  milvus:
+    image: milvusdb/milvus:v2.5.10
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+    volumes:
+      - milvus_data:/var/lib/milvus
+    ports:
+      - "19530:19530"   # gRPC，对应 .env 的 MILVUS_URL
+      - "9091:9091"     # 健康检查 http://localhost:9091/healthz
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    depends_on:
+      - etcd
+      - minio
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7.0
+    ports:
+      - "27017:27017"   # 对应 .env 的 MONGO_URL
+    volumes:
+      - mongo_data:/data/db
+    restart: unless-stopped
+
+volumes:
+  etcd_data:
+  minio_data:
+  milvus_data:
+  mongo_data:

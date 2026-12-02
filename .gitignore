@@ -1,0 +1,31 @@
+# ===== 密钥（绝不提交）=====
+.env
+.env.*
+!.env.example
+
+# ===== Python / 虚拟环境 =====
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# ===== 模型与数据（体积大 / 有版权）=====
+models/
+doc/
+*.pdf
+*.zip
+
+# ===== 运行产物 =====
+output/
+logs/
+temp-files/
+*.log
+
+# ===== IDE / 系统 =====
+.idea/
+.vscode/
+.claude/
+.DS_Store
+Thumbs.db
